@@ -1,0 +1,1 @@
+# Matriz de 11 Workflows CI/CD<br>Incluye compilacion, tests, Docker, Angular, Seguridad, JaCoCo, OpenAPI, Kubeconform y Smoke E2E.
