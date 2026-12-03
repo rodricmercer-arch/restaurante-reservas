@@ -1,0 +1,1 @@
+# Flujo de Reserva<br>Seleccion de fecha/hora → Verificacion de disponibilidad → Confirmacion y persistencia en MySQL.

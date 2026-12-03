@@ -1,0 +1,1 @@
+# Confirmacion al Cliente<br>Respuesta inmediata en interfaz Angular con codigo de reserva generado.

@@ -1,0 +1,1 @@
+# Auto-recuperacion (Self-Healing)<br>El ReplicaSet recrea automaticamente cualquier Pod eliminado para garantizar continuidad operativa.

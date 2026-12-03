@@ -1,0 +1,1 @@
+# Conformidad Final K8s<br>Manifiestos k8s/mysql.yaml, k8s/backend.yaml y k8s/frontend.yaml auditados sin errores.

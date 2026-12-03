@@ -1,0 +1,118 @@
+name: CI Infraestructura - Smoke test de la API y el frontend
+
+# Proposito: con todo el stack levantado en Docker Compose, probar el comportamiento real de la aplicacion
+# (ci-infraestructura.yml solo comprueba que /login responde HTTP 200):
+#   - endpoints publicos de la API REST
+#   - login con JWT para ADMIN y CLIENTE
+#   - seguridad por roles: sin token 401, CLIENTE en ruta de ADMIN 403, ADMIN 200
+#   - CORS para el frontend servido en http://localhost
+#   - frontend Angular servido por Nginx (incluida la ruta interna /mesas)
+# Se ejecuta al hacer push a la rama del Integrante 5 y en cada Pull Request hacia dev o main.
+on:
+  push:
+    branches: [feature/infraestructura-docs, main]
+  pull_request:
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-e2e-smoke-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: Smoke test con Docker Compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Descargar el codigo
+        uses: actions/checkout@v6
+
+      - name: Levantar MySQL, backend y frontend
+        run: docker compose up -d --build
+
+      - name: Esperar a que la API REST responda
+        run: |
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/publico/mesas || true)
+            if [ "$code" = "200" ]; then
+              echo "La API respondio HTTP 200 en el intento $i"
+              exit 0
+            fi
+            echo "Intento $i de 60: HTTP $code"
+            sleep 5
+          done
+          echo "La API no respondio a tiempo"
+          exit 1
+
+      - name: Probar API publica, login JWT, roles y CORS
+        run: |
+          API=http://localhost:8080
+          FALLAS=0
+          check() {
+            if [ "$2" = "$3" ]; then
+              echo "[OK] $1 -> $3"
+              echo "- OK: $1 -> $3" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "[FALLO] $1 -> esperado $2, obtenido $3"
+              echo "- FALLO: $1 -> esperado $2, obtenido $3" >> "$GITHUB_STEP_SUMMARY"
+              FALLAS=$((FALLAS + 1))
+            fi
+          }
+          code() { curl -s -o /dev/null -w '%{http_code}' "$@" || true; }
+          login() {
+            for _ in $(seq 1 20); do
+              RESP=$(curl -s -X POST "$API/api/auth/login" -H 'Content-Type: application/json' -d "{\"dni\":\"$1\",\"password\":\"$2\"}" || true)
+              TOKEN=$(printf '%s' "$RESP" | python3 -c "import sys,json; print(json.load(sys.stdin).get('token',''))" 2>/dev/null || true)
+              if [ -n "$TOKEN" ]; then
+                printf '%s' "$TOKEN"
+                return 0
+              fi
+              sleep 3
+            done
+            return 0
+          }
+
+          check "GET /api/publico/carta" 200 "$(code "$API/api/publico/carta")"
+          check "GET /api/publico/mesas" 200 "$(code "$API/api/publico/mesas")"
+          check "GET /api/admin/mesas sin token" 401 "$(code "$API/api/admin/mesas")"
+
+          ADMIN_TOKEN=$(login 00000000 admin123)
+          CLIENTE_TOKEN=$(login 11111111 cliente123)
+          check "Login ADMIN entrega token" si "$([ -n "$ADMIN_TOKEN" ] && echo si || echo no)"
+          check "Login CLIENTE entrega token" si "$([ -n "$CLIENTE_TOKEN" ] && echo si || echo no)"
+          check "GET /api/admin/mesas con token ADMIN" 200 "$(code -H "Authorization: Bearer $ADMIN_TOKEN" "$API/api/admin/mesas")"
+          check "GET /api/admin/mesas con token CLIENTE" 403 "$(code -H "Authorization: Bearer $CLIENTE_TOKEN" "$API/api/admin/mesas")"
+
+          CORS=$(curl -s -D - -o /dev/null -X OPTIONS -H 'Origin: http://localhost' -H 'Access-Control-Request-Method: GET' "$API/api/publico/mesas" | grep -ci '^access-control-allow-origin: http://localhost' || true)
+          check "CORS permite el origen http://localhost" 1 "$CORS"
+
+          [ "$FALLAS" -eq 0 ]
+
+      - name: Probar el frontend Angular servido por Nginx
+        run: |
+          FALLAS=0
+          for ruta in / /mesas; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "http://localhost$ruta" || true)
+            body=$(curl -s "http://localhost$ruta" || true)
+            if [ "$code" = "200" ] && printf '%s' "$body" | grep -qF '<app-root'; then
+              echo "[OK] Frontend $ruta -> HTTP 200 con <app-root>"
+              echo "- OK: frontend $ruta -> HTTP 200 con app-root" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "[FALLO] Frontend $ruta -> HTTP $code"
+              echo "- FALLO: frontend $ruta -> HTTP $code" >> "$GITHUB_STEP_SUMMARY"
+              FALLAS=$((FALLAS + 1))
+            fi
+          done
+          [ "$FALLAS" -eq 0 ]
+
+      - name: Mostrar registros si algo fallo
+        if: failure()
+        run: docker compose logs --no-color --tail=150
+
+      - name: Apagar y limpiar
+        if: always()
+        run: docker compose down -v

@@ -1,0 +1,1 @@
+# Auditoria Kubeconform<br>Valida apiVersion, kind, metadata y spec contra esquemas oficiales de Kubernetes en cada commit.

@@ -1,0 +1,1 @@
+# Estrategia Gitflow<br>5 ramas feature/* protegidas → integracion en dev mediante PR → release estable en main.

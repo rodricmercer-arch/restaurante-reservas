@@ -1,0 +1,92 @@
+name: CI Reservas - Validacion de manifiestos Kubernetes
+
+# Proposito: validar la carpeta k8s/ sin necesidad de un clúster (ci-reservas.yml solo empaqueta el JAR):
+#   - esquemas oficiales de Kubernetes con Kubeconform
+#   - coherencia entre Deployments y Services (selectores, nombres DNS internos, nodePort)
+# Se ejecuta al hacer push a la rama del Integrante 4 y en cada Pull Request hacia dev o main.
+on:
+  push:
+    branches: [feature/reservas, main]
+  pull_request:
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-k8s-manifest-lint-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  manifiestos:
+    name: Validar manifiestos de k8s/
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Descargar el codigo
+        uses: actions/checkout@v6
+
+      - name: Verificar que existe la carpeta k8s
+        run: |
+          test -d k8s || { echo "[ERROR] No existe la carpeta k8s/"; exit 1; }
+          ls -1 k8s/
+
+      - name: Instalar Kubeconform
+        run: |
+          curl -fsSL https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz -o /tmp/kubeconform.tar.gz
+          tar -xzf /tmp/kubeconform.tar.gz -C /tmp kubeconform
+          sudo mv /tmp/kubeconform /usr/local/bin/kubeconform
+          kubeconform -v
+
+      - name: Validar esquemas oficiales de Kubernetes
+        run: kubeconform -summary -ignore-missing-schemas -kubernetes-version 1.29.0 k8s/
+
+      - name: Preparar Python con PyYAML
+        run: pip install pyyaml
+
+      - name: Comprobar coherencia entre Deployments y Services
+        run: |
+          python3 - <<'PY'
+          import glob, json, os, re, sys, yaml
+          docs = []
+          for f in sorted(glob.glob('k8s/*.y*ml')):
+              with open(f, encoding='utf-8') as stream:
+                  docs += [d for d in yaml.safe_load_all(stream) if d]
+          deploys = [d for d in docs if d.get('kind') == 'Deployment']
+          services = [d for d in docs if d.get('kind') == 'Service']
+          svc_names = {s['metadata']['name'] for s in services}
+          errors = []
+          def labels_of(d):
+              return d['spec']['template']['metadata'].get('labels', {})
+          def selects(selector, labels):
+              return bool(selector) and all(labels.get(k) == v for k, v in selector.items())
+          for d in deploys:
+              name = d['metadata']['name']
+              match = d['spec']['selector'].get('matchLabels', {})
+              if not selects(match, labels_of(d)):
+                  errors.append("Deployment " + name + ": selector.matchLabels no coincide con las etiquetas del Pod")
+              if not any(selects(s['spec'].get('selector', {}), labels_of(d)) for s in services):
+                  errors.append("Deployment " + name + ": ningun Service apunta a sus Pods")
+          for s in services:
+              name = s['metadata']['name']
+              if not any(selects(s['spec'].get('selector', {}), labels_of(d)) for d in deploys):
+                  errors.append("Service " + name + ": su selector no coincide con ningun Deployment")
+              for p in s['spec'].get('ports', []):
+                  node_port = p.get('nodePort')
+                  if node_port is not None and not 30000 <= node_port <= 32767:
+                      errors.append("Service " + name + ": nodePort " + str(node_port) + " fuera del rango 30000-32767")
+          usados = set(re.findall(r'[a-z0-9]+(?:-[a-z0-9]+)*-service', json.dumps(deploys)))
+          for ref in sorted(usados - svc_names):
+              errors.append("Un Deployment usa el nombre DNS '" + ref + "' pero no existe un Service con ese nombre")
+          lines = ["Deployments: " + str(len(deploys)) + " | Services: " + str(len(services))]
+          for s in services:
+              puertos = ", ".join(str(p.get('nodePort') or p['port']) for p in s['spec'].get('ports', []))
+              lines.append("- " + s['metadata']['name'] + " (" + s['spec'].get('type', 'ClusterIP') + ") puertos: " + puertos)
+          lines += ["[ERROR] " + e for e in errors]
+          text = "\n".join(lines) + "\n"
+          print(text)
+          open(os.environ['GITHUB_STEP_SUMMARY'], 'a').write(text)
+          if not deploys or not services or errors:
+              sys.exit(1)
+          PY

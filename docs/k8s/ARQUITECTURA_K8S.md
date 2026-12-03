@@ -1,0 +1,1 @@
+# Topologia Kubernetes<br>3 Deployments independientes (mysql, backend, frontend) comunicados por DNS interno de cluster. 

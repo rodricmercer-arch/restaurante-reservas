@@ -1,0 +1,1 @@
+# Services Kubernetes<br>- mysql-service: ClusterIP 3306<br>- backend-service: ClusterIP 8080<br>- frontend-service: NodePort 30080
