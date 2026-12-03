@@ -1,0 +1,1 @@
+# Release Notes v3.0.0<br>Cierre final del proyecto con 5 pipelines especializados, historial nivelado y despliegue AWS verificado.
