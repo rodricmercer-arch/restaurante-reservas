@@ -1,0 +1,1 @@
+# Estados de Reserva<br>PENDIENTE, CONFIRMADA, CANCELADA y COMPLETADA.
