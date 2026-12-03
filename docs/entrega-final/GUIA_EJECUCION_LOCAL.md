@@ -1,0 +1,1 @@
+# Ejecucion Local Rapida<br>1. docker compose up -d --build<br>2. Abrir http://localhost en navegador.
