@@ -1,0 +1,1 @@
+# Aislamiento de Red<br>Base de datos MySQL accesible unicamente dentro de la red interna de contenedores sin exposicion publica.

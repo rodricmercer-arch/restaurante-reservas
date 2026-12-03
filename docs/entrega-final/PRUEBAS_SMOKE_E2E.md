@@ -1,0 +1,1 @@
+# Pruebas Smoke End-to-End<br>Validacion automatica HTTP 200 tras levantar contenedores con docker compose up -d.

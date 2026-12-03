@@ -1,0 +1,1 @@
+# Trazabilidad Kanban e Issues<br>10 Issues del Avance 3 (v2.1.0) y 5 Issues de Retroalimentacion Final (v3.0.0) vinculados a PRs.
