@@ -1,0 +1,82 @@
+name: CI Mesas - Cobertura JaCoCo
+
+# Proposito: medir cuanto codigo cubren las pruebas con JaCoCo (ci-mesas.yml solo comprueba que pasen).
+# Calcula la cobertura global y la de las clases del modulo Mesa, y guarda el reporte HTML como artefacto.
+# Modo informativo: no falla por el porcentaje, solo si las pruebas fallan.
+# Se ejecuta al hacer push a la rama del Integrante 2 y en cada Pull Request hacia dev o main.
+on:
+  push:
+    branches: [feature/mesas, main]
+  pull_request:
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-quality-coverage-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cobertura:
+    name: Medir cobertura de pruebas
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Descargar el codigo
+        uses: actions/checkout@v6
+
+      - name: Preparar Java 17 con cache de Maven
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Permitir que JaCoCo se enganche al argLine de las pruebas (solo en CI)
+        run: |
+          if grep -qF '<argLine>-Dnet.bytebuddy.experimental=true</argLine>' pom.xml; then
+            sed -i 's#<argLine>-Dnet.bytebuddy.experimental=true</argLine>#<argLine>@{argLine} -Dnet.bytebuddy.experimental=true</argLine>#' pom.xml
+            echo "[OK] argLine del pom preparado para JaCoCo (cambio temporal, no se sube a Git)"
+          else
+            echo "::warning::No se encontro el argLine esperado en pom.xml; JaCoCo podria no medir la cobertura"
+          fi
+
+      - name: Ejecutar pruebas con JaCoCo y generar el reporte
+        run: mvn -B -ntp org.jacoco:jacoco-maven-plugin:0.8.12:prepare-agent test org.jacoco:jacoco-maven-plugin:0.8.12:report
+
+      - name: Resumir cobertura global y del modulo Mesa
+        run: |
+          python3 - <<'PY'
+          import csv, os
+          path = 'target/site/jacoco/jacoco.csv'
+          summary = os.environ['GITHUB_STEP_SUMMARY']
+          if not os.path.exists(path):
+              msg = "No se genero jacoco.csv: las pruebas no corrieron con el agente JaCoCo.\n"
+              print(msg)
+              open(summary, 'a').write(msg)
+              raise SystemExit(0)
+          rows = list(csv.DictReader(open(path)))
+          def pct(rs):
+              missed = sum(int(r['INSTRUCTION_MISSED']) for r in rs)
+              covered = sum(int(r['INSTRUCTION_COVERED']) for r in rs)
+              return round(100 * covered / (missed + covered), 1) if (missed + covered) else 0.0
+          mesas = [r for r in rows if 'mesa' in (r['PACKAGE'] + '.' + r['CLASS']).lower()]
+          text = "Cobertura global (instrucciones): " + str(pct(rows)) + "%\n"
+          text += "Cobertura del modulo Mesa (" + str(len(mesas)) + " clases): " + str(pct(mesas)) + "%\n"
+          for r in sorted(mesas, key=lambda r: r['CLASS']):
+              text += "  - " + r['CLASS'] + ": " + str(pct([r])) + "%\n"
+          print(text)
+          open(summary, 'a').write(text)
+          open('target/site/jacoco/resumen-cobertura.txt', 'w').write(text)
+          PY
+
+      - name: Guardar reporte HTML de cobertura
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reporte-cobertura-jacoco
+          path: target/site/jacoco/
+          retention-days: 7
+          if-no-files-found: warn
