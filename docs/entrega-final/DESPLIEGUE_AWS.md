@@ -1,0 +1,1 @@
+# Despliegue en Nube AWS EC2<br>Instancia Ubuntu operativa en http://13.184.109.142/mesas con Security Group configurado.
