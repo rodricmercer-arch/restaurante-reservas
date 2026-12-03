@@ -1,0 +1,129 @@
+openapi: 3.0.3
+info:
+  title: API REST Sistema de Reservas de Restaurante
+  version: 3.0.0
+  description: Contrato de los endpoints de carta, platos, autenticacion y reservas de cliente. Los endpoints protegidos requieren un token JWT en la cabecera Authorization (Bearer).
+servers:
+  - url: http://localhost:8080
+paths:
+  /api/publico/carta:
+    get:
+      summary: Listar la carta publica de platos
+      responses:
+        '200':
+          description: Lista de platos obtenida correctamente
+  /api/publico/mesas:
+    get:
+      summary: Consultar las mesas del restaurante
+      responses:
+        '200':
+          description: Lista de mesas obtenida correctamente
+  /api/auth/login:
+    post:
+      summary: Iniciar sesion con DNI y contrasena
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dni, password]
+              properties:
+                dni:
+                  type: string
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Token JWT generado correctamente
+        '401':
+          description: Credenciales incorrectas
+  /api/auth/registro:
+    post:
+      summary: Registrar un nuevo cliente
+      responses:
+        '201':
+          description: Cliente registrado correctamente
+  /api/platos:
+    get:
+      summary: Listar platos (requiere rol CLIENTE o ADMIN)
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Lista de platos
+        '401':
+          description: Token ausente o invalido
+    post:
+      summary: Crear un plato (solo ADMIN)
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Plato creado
+        '403':
+          description: El usuario no es ADMIN
+  /api/platos/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    get:
+      summary: Obtener un plato por id
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Plato encontrado
+        '404':
+          description: Plato no encontrado
+    put:
+      summary: Actualizar un plato (solo ADMIN)
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Plato actualizado
+        '404':
+          description: Plato no encontrado
+    delete:
+      summary: Eliminar un plato (solo ADMIN)
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Plato eliminado
+        '404':
+          description: Plato no encontrado
+  /api/cliente/reservas:
+    post:
+      summary: Crear una reserva (solo CLIENTE)
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Reserva creada
+  /api/cliente/reservas/{id}/cancelar:
+    post:
+      summary: Cancelar una reserva propia (solo CLIENTE)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '204':
+          description: Reserva cancelada
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
