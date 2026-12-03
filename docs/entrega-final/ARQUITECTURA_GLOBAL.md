@@ -1,0 +1,1 @@
+# Arquitectura Global v3.0.0<br>Frontend Angular 18 + Nginx + Backend Spring Boot 3 + MySQL 8.0 desplegados en Docker, K8s y AWS EC2.
