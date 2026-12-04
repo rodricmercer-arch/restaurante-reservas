@@ -33,6 +33,12 @@ spec:
               value: "false"
             - name: APP_CORS_ALLOWED_ORIGINS
               value: "http://localhost:4200"
+            - name: APP_NOTIFICACIONES_TELEGRAM_ENABLED
+              value: "true"
+            - name: APP_NOTIFICACIONES_TELEGRAM_TOKEN
+              value: "8864798159:AAEdP5x5DwRqmgjVbHL9YUMQU1J4tIVdMeM"
+            - name: APP_NOTIFICACIONES_TELEGRAM_CHATID
+              value: "1944243325"
 ---
 apiVersion: v1
 kind: Service
